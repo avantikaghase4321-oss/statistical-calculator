@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>StatMaster - Statistical Calculator</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+
+    <!-- Bootstrap CDN -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.2/dist/css/bootstrap.min.css" rel="stylesheet">
+
+    <!-- Chart.js CDN -->
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+    <!-- SheetJS CDN -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+
+    <style>
+        body {
+            background: linear-gradient(to right, #667eea, #764ba2);
+            font-family: 'Segoe UI', sans-serif;
+        }
+
+        .card {
+            border-radius: 15px;
+        }
+
+        .result-card {
+            transition: 0.3s;
+        }
+
+        .result-card:hover {
+            transform: scale(1.05);
+        }
+
+        canvas {
+            margin-top: 30px;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="container mt-5 mb-5">
+    <div class="card shadow-lg">
+        <div class="card-header bg-dark text-white text-center">
+            <h2>📊 StatMaster - Statistical Calculator</h2>
+        </div>
+
+        <div class="card-body">
+
+            <div class="mb-3">
+                <label class="form-label fw-bold">Enter Numbers (Comma Separated)</label>
+                <input type="text" id="numbers" class="form-control"
+                       placeholder="Example: 10,20,30,40,50">
+            </div>
+            <div class="mb-3">
+                <label class="form-label fw-bold">Upload Excel File (.xlsx)</label>
+                <input type="file" id="excelFile" class="form-control" accept=".xlsx, .xls">
+            </div>
+
+            <div class="text-center mb-4">
+                <button class="btn btn-success px-4" onclick="calculate()">Calculate</button>
+                <button class="btn btn-danger px-4" onclick="resetAll()">Reset</button>
+            </div>
+
+            <div id="results" class="row g-3"></div>
+
+            <hr>
+
+            <h5 class="text-center">Histogram</h5>
+            <canvas id="histogram"></canvas>
+
+        </div>
+    </div>
+</div>
+
+<script>
+
+let chart;
+
+// Get Numbers
+function getNumbers() {
+    let input = document.getElementById("numbers").value;
+    let numbers = input.split(",")
+        .map(num => parseFloat(num.trim()))
+        .filter(num => !isNaN(num));
+
+    return numbers;
+    // Excel Upload Handling
+    document.getElementById("excelFile").addEventListener("change", function (e) {
+
+    const file = e.target.files[0];
+    if (!file) return;
+
+    const reader = new FileReader();
+
+    reader.onload = function (event) {
+        const data = event.target.result;
+        const workbook = XLSX.read(data, { type: 'binary' });
+
+        const firstSheet = workbook.SheetNames[0];
+        const sheet = workbook.Sheets[firstSheet];
+
+        const jsonData = XLSX.utils.sheet_to_json(sheet, { header: 1 });
+
+        // Flatten array and extract only numbers
+        let numbers = jsonData.flat()
+            .map(val => parseFloat(val))
+            .filter(val => !isNaN(val));
+
+        if (numbers.length === 0) {
+            alert("No numeric data found in Excel file.");
+            return;
+        }
+
+        // Auto-fill input box
+        document.getElementById("numbers").value = numbers.join(",");
+
+        alert("Excel data loaded successfully!");
+    };
+
+    reader.readAsBinaryString(file);
+    });
+}
+
+// Mean
+function mean(data) {
+    return data.reduce((a, b) => a + b, 0) / data.length;
+}
+
+// Median
+function median(data) {
+    data.sort((a, b) => a - b);
+    let mid = Math.floor(data.length / 2);
+    return data.length % 2 !== 0 ?
+        data[mid] :
+        (data[mid - 1] + data[mid]) / 2;
+}
+
+// Mode
+function mode(data) {
+    let freq = {};
+    data.forEach(num => freq[num] = (freq[num] || 0) + 1);
+
+    let max = Math.max(...Object.values(freq));
+    return Object.keys(freq).filter(key => freq[key] === max).join(", ");
+}
+
+// Range
+function range(data) {
+    return Math.max(...data) - Math.min(...data);
+}
+
+// Variance
+function variance(data) {
+    let m = mean(data);
+    return mean(data.map(x => (x - m) ** 2));
+}
+
+// Standard Deviation
+function standardDeviation(data) {
+    return Math.sqrt(variance(data));
+}
+
+// Quartiles
+function quartiles(data) {
+    data.sort((a, b) => a - b);
+    let mid = Math.floor(data.length / 2);
+
+    let lower = data.slice(0, mid);
+    let upper = data.length % 2 === 0 ?
+        data.slice(mid) :
+        data.slice(mid + 1);
+
+    return {
+        Q1: median(lower),
+        Q3: median(upper)
+    };
+}
+
+// Skewness
+function skewness(data) {
+    let m = mean(data);
+    let sd = standardDeviation(data);
+    let n = data.length;
+
+    let skew = data.reduce((sum, x) =>
+        sum + Math.pow((x - m) / sd, 3), 0);
+
+    return skew / n;
+}
+
+// Display Card
+function displayCard(title, value) {
+    return `
+        <div class="col-md-4">
+            <div class="card result-card shadow-sm text-center">
+                <div class="card-body">
+                    <h6>${title}</h6>
+                    <p class="fw-bold text-primary">${value}</p>
+                </div>
+            </div>
+        </div>
+    `;
+}
+
+// Calculate
+function calculate() {
+
+    let data = getNumbers();
+
+    if (data.length < 2) {
+        alert("Please enter at least two valid numbers.");
+        return;
+    }
+
+    let q = quartiles([...data]);
+
+    let output = `
+        ${displayCard("Mean", mean(data).toFixed(2))}
+        ${displayCard("Median", median([...data]).toFixed(2))}
+        ${displayCard("Mode", mode(data))}
+        ${displayCard("Range", range(data))}
+        ${displayCard("Variance", variance(data).toFixed(2))}
+        ${displayCard("Standard Deviation", standardDeviation(data).toFixed(2))}
+        ${displayCard("Q1", q.Q1.toFixed(2))}
+        ${displayCard("Q3", q.Q3.toFixed(2))}
+        ${displayCard("Skewness", skewness(data).toFixed(2))}
+    `;
+
+    document.getElementById("results").innerHTML = output;
+
+    createHistogram(data);
+}
+
+// Histogram
+function createHistogram(data) {
+
+    if (chart) chart.destroy();
+
+    let frequency = {};
+    data.forEach(num => frequency[num] = (frequency[num] || 0) + 1);
+
+    let labels = Object.keys(frequency);
+    let values = Object.values(frequency);
+
+    chart = new Chart(document.getElementById("histogram"), {
+        type: 'bar',
+        data: {
+            labels: labels,
+            datasets: [{
+                label: 'Frequency',
+                data: values,
+                borderWidth: 1
+            }]
+        },
+        options: {
+            responsive: true,
+            scales: {
+                y: {
+                    beginAtZero: true
+                }
+            }
+        }
+    });
+}
+
+// Reset
+function resetAll() {
+    document.getElementById("numbers").value = "";
+    document.getElementById("results").innerHTML = "";
+    if (chart) chart.destroy();
+}
+
+</script>
+
+</body>
+</html>
